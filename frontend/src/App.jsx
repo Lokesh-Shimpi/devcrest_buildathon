@@ -6,6 +6,7 @@ import ActivityFeed from "./components/ActivityFeed";
 import AnalyticsView from "./components/AnalyticsView";
 import AchievementsView from "./components/AchievementsView";
 import { petApi } from "./services/petApi";
+import { getApiBaseUrl, setCustomApiUrl } from "./services/config";
 
 function App() {
   const [pet, setPet] = useState(null);
@@ -23,14 +24,63 @@ function App() {
   const [activeTab, setActiveTab] = useState("tasks");
   const [toastMessage, setToastMessage] = useState(null);
 
+  // Server connection modal state
+  const [showServerModal, setShowServerModal] = useState(false);
+  const [apiUrlInput, setApiUrlInput] = useState(getApiBaseUrl());
+  const [serverStatus, setServerStatus] = useState("checking"); // 'connected', 'error', 'checking'
+
+  async function checkServerHealth(targetUrl = getApiBaseUrl()) {
+    setServerStatus("checking");
+    let url = targetUrl.trim();
+    if (url.endsWith("/")) url = url.slice(0, -1);
+    if (!url.endsWith("/api") && !url.includes("/api/")) url = `${url}/api`;
+
+    try {
+      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(6000) });
+      if (res.ok) {
+        setServerStatus("connected");
+        return true;
+      } else {
+        setServerStatus("error");
+        return false;
+      }
+    } catch {
+      setServerStatus("error");
+      return false;
+    }
+  }
+
+  function handleSaveServerUrl(e) {
+    e?.preventDefault();
+    setCustomApiUrl(apiUrlInput);
+    checkServerHealth(apiUrlInput);
+    loadPet();
+    refreshAuxiliaryData();
+    setShowServerModal(false);
+    triggerToast("Server Updated ⚙️", `Connected to ${apiUrlInput}`, "🌐");
+  }
+
+  function handleResetServerUrl() {
+    setCustomApiUrl(null);
+    const defaultUrl = getApiBaseUrl();
+    setApiUrlInput(defaultUrl);
+    checkServerHealth(defaultUrl);
+    loadPet();
+    refreshAuxiliaryData();
+    setShowServerModal(false);
+    triggerToast("Server Reset 🔄", "Reverted to default API URL", "⚙️");
+  }
+
   // Fetch pet state
   async function loadPet() {
     try {
       setLoadingPet(true);
       const data = await petApi.getPet();
       setPet(data);
+      setServerStatus("connected");
     } catch (err) {
       console.error("Failed to load pet:", err);
+      setServerStatus("error");
     } finally {
       setLoadingPet(false);
     }
@@ -93,6 +143,7 @@ function App() {
   }
 
   useEffect(() => {
+    checkServerHealth();
     loadPet();
     refreshAuxiliaryData();
   }, []);
@@ -142,6 +193,48 @@ function App() {
         </div>
       )}
 
+      {/* BACKEND SERVER CONFIG MODAL */}
+      {showServerModal && (
+        <div className="modal-overlay" onClick={() => setShowServerModal(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>⚙️ Backend API Server Settings</h3>
+              <button className="close-btn" onClick={() => setShowServerModal(false)}>×</button>
+            </div>
+            <form onSubmit={handleSaveServerUrl} className="server-config-form">
+              <p className="server-config-desc">
+                Set your deployed Render backend URL (or local API server) to connect your Productivity Pet journal.
+              </p>
+              <div className="form-group">
+                <label>Backend API Base URL:</label>
+                <input
+                  type="url"
+                  className="server-input"
+                  value={apiUrlInput}
+                  onChange={(e) => setApiUrlInput(e.target.value)}
+                  placeholder="https://your-backend.onrender.com/api"
+                  required
+                />
+              </div>
+              <div className="status-indicator-box">
+                <span>Status: </span>
+                {serverStatus === "connected" && <strong className="status-online">🟢 Online & Connected</strong>}
+                {serverStatus === "error" && <strong className="status-offline">🔴 Unreachable (Check URL or Render Cold-Start)</strong>}
+                {serverStatus === "checking" && <strong className="status-checking">🟡 Testing connection...</strong>}
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={handleResetServerUrl}>
+                  Reset Default
+                </button>
+                <button type="submit" className="btn-primary">
+                  Save & Connect
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* HEADER */}
       <header className="app-header">
         <div className="header-brand">
@@ -180,6 +273,16 @@ function App() {
             onClick={() => setActiveTab("activity")}
           >
             Activity Log
+          </button>
+          <button
+            className={`tab-btn server-btn ${serverStatus === "error" ? "server-btn-error" : ""}`}
+            onClick={() => {
+              setApiUrlInput(getApiBaseUrl());
+              setShowServerModal(true);
+            }}
+            title="Backend Server Connection Settings"
+          >
+            ⚙️ Server {serverStatus === "connected" ? "🟢" : serverStatus === "error" ? "🔴" : "🟡"}
           </button>
         </nav>
       </header>

@@ -11,11 +11,32 @@ import petRoutes, { analyticsRouter, achievementsRouter } from "./routes/pet.rou
 export function createApp() {
   const app = express();
 
-  const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
-  app.use(cors({ origin: clientOrigin === "*" ? true : clientOrigin.split(",") }));
+  const clientOrigin = process.env.CLIENT_ORIGIN || "*";
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || clientOrigin === "*") return callback(null, true);
+        const allowedOrigins = clientOrigin.split(",").map((o) => o.trim());
+        if (allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
+          return callback(null, true);
+        }
+        return callback(null, true); // Allow request for hackathon deployment flexibility
+      },
+      credentials: true,
+    })
+  );
   app.use(express.json());
   app.use(morgan("dev"));
   app.use(currentUser);
+
+  app.get("/", (req, res) => {
+    res.json({
+      message: "🐾 Productivity Pet API Backend is Running!",
+      status: "online",
+      healthCheck: "/api/health",
+      timestamp: new Date().toISOString(),
+    });
+  });
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });

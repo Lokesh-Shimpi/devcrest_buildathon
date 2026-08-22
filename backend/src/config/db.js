@@ -1,9 +1,16 @@
 import { JSONFilePreset } from "lowdb/node";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_FILE = path.join(__dirname, "..", "data", "db.json");
+const dataDir = path.join(__dirname, "..", "data");
+
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
+}
+
+const DB_FILE = path.join(dataDir, "db.json");
 
 // Default shape of the database.
 // Everything lives in one JSON file - simple, zero-setup, perfect for a
